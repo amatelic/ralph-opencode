@@ -23,9 +23,19 @@
     "format:check": "prettier --check .",
     "validate": "npm run typecheck && npm run lint && npm run test:ci && npm run knip",
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "build:binary": "pkg . --out-path=binaries"
   },
-  "keywords": [],
+  "pkg": {
+    "scripts": ["dist/**/*.js"],
+    "assets": ["dist/**/*"],
+    "targets": ["node18-linux-x64", "node18-macos-x64", "node18-win-x64"],
+    "outputPath": "binaries"
+  },
+  "keywords": ["cli", "ai", "agent", "ralph", "opencode", "harness-engineering", "automation"],
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "author": "Ralph Team",
   "license": "MIT",
   "type": "module",
@@ -39,6 +49,7 @@
     "husky": "^9.1.7",
     "knip": "^5.86.0",
     "lint-staged": "^16.4.0",
+    "pkg": "^5.8.1",
     "prettier": "^3.8.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.0"
