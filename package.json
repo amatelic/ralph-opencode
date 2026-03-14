@@ -27,12 +27,28 @@
     "build:binary": "pkg . --out-path=binaries"
   },
   "pkg": {
-    "scripts": ["dist/**/*.js"],
-    "assets": ["dist/**/*"],
-    "targets": ["node18-linux-x64", "node18-macos-x64", "node18-win-x64"],
+    "scripts": [
+      "dist/**/*.js"
+    ],
+    "assets": [
+      "dist/**/*"
+    ],
+    "targets": [
+      "node18-linux-x64",
+      "node18-macos-x64",
+      "node18-win-x64"
+    ],
     "outputPath": "binaries"
   },
-  "keywords": ["cli", "ai", "agent", "ralph", "opencode", "harness-engineering", "automation"],
+  "keywords": [
+    "cli",
+    "ai",
+    "agent",
+    "ralph",
+    "opencode",
+    "harness-engineering",
+    "automation"
+  ],
   "engines": {
     "node": ">=18.0.0"
   },
@@ -40,6 +56,7 @@
   "license": "MIT",
   "type": "module",
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",
     "@typescript-eslint/eslint-plugin": "^8.57.0",
@@ -55,6 +72,7 @@
     "vitest": "^4.1.0"
   },
   "dependencies": {
+    "better-sqlite3": "^12.8.0",
     "commander": "^14.0.3",
     "ink": "^6.8.0",
     "react": "^19.2.4"
