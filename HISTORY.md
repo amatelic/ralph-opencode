@@ -247,6 +247,85 @@
 
 ---
 
+### Task 13: PreCompletionMiddleware ✅
+**What was done:**
+- Track verification status across phases (planning, build, verify)
+- Monitor test execution via beforeToolCall hook
+- Intercept beforeExit to check verification completeness
+- Generate verification guidance for system prompt
+- Create reminder messages when verification incomplete
+- Implement Ralph Wiggum Loop pattern
+
+**Issues encountered:**
+- None - clean implementation
+
+**Files created:**
+- `src/middleware/PreCompletionMiddleware.ts`
+
+**Git commit**: `63438e9`
+
+---
+
+### Task 14: LoopDetectionMiddleware ✅
+**What was done:**
+- Track per-file edit counts via beforeToolCall hook
+- Detect consecutive edits within configurable time window
+- Issue warnings at threshold (default: 5 edits)
+- Issue critical warnings at critical threshold (default: 10)
+- Support multiple file edit tools
+- Extract file paths from tool arguments intelligently
+
+**Issues encountered:**
+- Unused variable warnings (toolName, key)
+- **Resolution**: Used underscore prefix for unused params, destructured without key
+
+**Files created:**
+- `src/middleware/LoopDetectionMiddleware.ts`
+
+**Git commit**: `548f956`
+
+---
+
+### Task 15: TimeBudgetMiddleware ✅
+**What was done:**
+- Track session start time and phase timings
+- Issue warnings at 50%, 75%, 90% of time budget
+- Configurable total budget and warning thresholds
+- Inject contextual time warnings into agent context
+- Record phase breakdown for performance analysis
+- Report time summary on session exit
+
+**Issues encountered:**
+- Conflict with BaseMiddleware.formatDuration method
+- **Resolution**: Removed duplicate method, use inherited protected method
+
+**Files created:**
+- `src/middleware/TimeBudgetMiddleware.ts`
+
+**Git commit**: `6883440`
+
+---
+
+### Task 16: TraceCaptureMiddleware ✅
+**What was done:**
+- Capture all middleware events (model calls, tool calls, errors)
+- Store events in SQLite via TraceStorage
+- Track token usage and cost per session
+- Summarize large responses to avoid storage bloat
+- Generate execution summary on session complete
+- Export to LangSmith-compatible format
+
+**Issues encountered:**
+- TypeScript conflict with storage parameter in constructor
+- **Resolution**: Restructured constructor to take storage as first param
+
+**Files created:**
+- `src/middleware/TraceCaptureMiddleware.ts`
+
+**Git commit**: `3e36c38`
+
+---
+
 ## Known Issues & TODOs
 
 ### Phase 1 Known Issues
@@ -289,39 +368,38 @@
 
 ---
 
-## Phase 2: Core Middleware (NEXT)
+## Phase 2: Core Middleware ✅ COMPLETE
+
+**Status**: All middleware tasks completed  
+**Date**: 2026-03-14  
+**Git Commits**: 4  
+
+### Completed Tasks
+
+✅ **Task 13: PreCompletionMiddleware** - Force verification before exit  
+✅ **Task 14: LoopDetectionMiddleware** - Prevent doom loops  
+✅ **Task 15: TimeBudgetMiddleware** - Time awareness and warnings  
+✅ **Task 16: TraceCaptureMiddleware** - Execution logging to SQLite  
+
+### Middleware Stack (Priority Order)
+
+1. **TraceCaptureMiddleware** (5) - Capture all events
+2. **LocalContextMiddleware** (10) - Environment discovery  
+3. **PreCompletionMiddleware** (20) - Verification enforcement
+4. **LoopDetectionMiddleware** (30) - Doom loop prevention
+5. **TimeBudgetMiddleware** (40) - Time awareness
+
+### Total Middleware: 5
+
+---
+
+## Phase 3: Testing & Production (NEXT)
 
 **Status**: 🚧 NOT STARTED  
 **Priority**: HIGH  
-**Estimated Tasks**: 4-6  
+**Estimated Tasks**: 2-3  
 
 ### Planned Tasks
-
-#### Task 13: PreCompletionMiddleware
-**Purpose**: Force verification before agent exits
-- Intercept beforeExit hook
-- Check if verification was performed
-- Inject verification reminder if needed
-- Implement "Ralph Wiggum Loop" pattern
-
-#### Task 14: LoopDetectionMiddleware
-**Purpose**: Prevent doom loops
-- Track per-file edit counts
-- After N edits to same file, inject warning
-- Configurable threshold (default: 5)
-
-#### Task 15: TimeBudgetMiddleware
-**Purpose**: Time awareness and warnings
-- Track time elapsed
-- Inject warnings at 50%, 75%, 90% of budget
-- Configurable total time and warning points
-
-#### Task 16: TraceCaptureMiddleware
-**Purpose**: Comprehensive execution logging
-- Hook into all middleware events
-- Store events in SQLite
-- Export to LangSmith format
-- Generate execution reports
 
 #### Task 17: Test Suite
 **Purpose**: Ensure quality and prevent regressions
@@ -396,15 +474,34 @@
 - **Build Status**: ✅ Passing
 - **Test Coverage**: ⚠️ 0% (framework ready)
 
-### Code Distribution
+### Phase 1+2 Metrics
+- **Time**: ~3 hours
+- **Commits**: 16
+- **Files**: 48+
+- **Lines of Code**: ~4,500+
+- **Dependencies**: 25+ packages
+- **Build Status**: ✅ Passing
+- **Test Coverage**: ⚠️ 0% (framework ready)
+
+### Code Distribution (Updated)
 ```
-Storage:    ~450 lines
-Models:     ~250 lines
-Middleware: ~550 lines
-Config:     ~400 lines
-Bridge:     ~500 lines
-UI:         ~350 lines
-Other:      ~500 lines
+Storage:       ~450 lines
+Models:        ~250 lines
+Middleware:    ~1,600 lines (5 middlewares)
+Config:        ~400 lines
+Bridge:        ~500 lines
+UI:            ~350 lines
+Other:         ~500 lines
+```
+
+### Middleware Breakdown
+```
+Base + Pipeline:     ~250 lines
+LocalContext:        ~280 lines
+PreCompletion:       ~230 lines
+LoopDetection:       ~310 lines
+TimeBudget:          ~345 lines
+TraceCapture:        ~370 lines
 ```
 
 ---
@@ -452,7 +549,15 @@ Other:      ~500 lines
 - ✅ UI components (ProgressBar, StatusIndicator, LogViewer)
 - ✅ Documentation
 
+### v0.2.0 (Phase 2) - 2026-03-14
+- ✅ PreCompletionMiddleware (verification enforcement)
+- ✅ LoopDetectionMiddleware (doom loop prevention)
+- ✅ TimeBudgetMiddleware (time awareness)
+- ✅ TraceCaptureMiddleware (execution logging)
+- ✅ Complete middleware stack (5 middlewares)
+- ✅ All middleware exported from index
+
 ---
 
-*Last updated: 2026-03-14*  
+*Last updated: 2026-03-14 (Phase 2 complete)*  
 *Next review: After Phase 2 completion*
