@@ -1,2 +1,2 @@
 export * from './RalphTaskWrapper.js';
-// OpencodeBridge will be added in Task 11
+export * from './OpencodeBridge.js';
