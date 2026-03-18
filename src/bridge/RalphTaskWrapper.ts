@@ -41,7 +41,7 @@ export interface RalphTaskEvents {
   stderr: (data: string) => void;
   progress: (data: ProgressData) => void;
   complete: (exitCode: number) => void;
-  error: (error: Error) => void;
+  spawnError: (error: Error) => void;
 }
 
 /**
@@ -63,6 +63,7 @@ export interface RalphTaskResult {
   success: boolean;
   error?: string;
   command?: string;
+  failureReason?: 'missing_binary' | 'spawn_failed' | 'process_exit';
 }
 
 interface ResolvedCommand {
@@ -91,6 +92,24 @@ export class RalphTaskWrapper extends EventEmitter {
       const args = this.buildArguments();
       const resolved = RalphTaskWrapper.resolveCommand(this.options.binaryPath);
       const commandArgs = [...resolved.prefixArgs, ...args];
+
+      if (!RalphTaskWrapper.isAvailable(this.options.binaryPath)) {
+        const message = [
+          `Required dependency "${resolved.command}" was not found.`,
+          'Install `ralph-task` and ensure it is available on PATH,',
+          'or place it in a supported local location before running `run`.',
+        ].join(' ');
+
+        resolve({
+          exitCode: 1,
+          success: false,
+          outputDir: this.options.outputDir,
+          error: message,
+          command: resolved.command,
+          failureReason: 'missing_binary',
+        });
+        return;
+      }
 
       console.log(`🚀 Executing: ${resolved.command} ${commandArgs.join(' ')}`);
 
@@ -127,6 +146,7 @@ export class RalphTaskWrapper extends EventEmitter {
           outputDir: this.options.outputDir,
           error: code === 0 ? undefined : `ralph-task exited with code ${code ?? -1}`,
           command: resolved.command,
+          failureReason: code === 0 ? undefined : 'process_exit',
         };
 
         this.emit('complete', result.exitCode);
@@ -135,13 +155,14 @@ export class RalphTaskWrapper extends EventEmitter {
 
       // Handle errors
       this.process.on('error', (error) => {
-        this.emit('error', error);
+        this.emit('spawnError', error);
         resolve({
           exitCode: 1,
           success: false,
           outputDir: this.options.outputDir,
-          error: error.message,
+          error: `Failed to start "${resolved.command}": ${error.message}`,
           command: resolved.command,
+          failureReason: 'spawn_failed',
         });
       });
     });

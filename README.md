@@ -4,11 +4,11 @@ Ralph-Loop + Opencode Integration CLI with harness engineering principles.
 
 ## Features
 
-- 🤖 **Task Execution Harness** - Runs `ralph-task` through a middleware-driven CLI session
+- 🤖 **Task Execution Harness** - Runs `opencode run --format json` through a middleware-driven CLI session
 - 🔄 **Execution Middleware** - Local context, loop detection, time budget, pre-completion, and trace capture hooks
 - 📊 **SQLite Trace Storage** - Local trace analysis and debugging with full persistence
 - 🖥️ **Ink-based UI** - Real-time task status, progress, and log streaming
-- 🌉 **Bridge Adapters** - Ralph-task and opencode wrappers with ESM-safe process handling
+- 🌉 **Bridge Adapters** - Opencode and Ralph-task wrappers with ESM-safe process handling
 - 🔧 **Local Context Discovery** - Automatic environment detection for middleware context
 - ⚙️ **Configuration System** - JSON-based config with CLI management commands
 - 📈 **Trace Analysis Command** - Inspect recent sessions or drill into one stored run
@@ -20,6 +20,8 @@ Ralph-Loop + Opencode Integration CLI with harness engineering principles.
 ```bash
 npm install -g ralph-opencode
 ```
+
+`run` requires the external `opencode` executable to be installed and available before task execution can start.
 
 ### Via Binary
 
@@ -64,6 +66,13 @@ ralph-opencode --config ./configs/ralph.json run "Ship the fix"
 ```
 
 `resume` remains a placeholder command in this MVP and exits with a clear non-zero error until replay support is implemented.
+`run` fails fast with a friendly error if `opencode` cannot be found.
+
+You do not define the planning, build, or verify phases manually. The runtime infers them from actual opencode output:
+- `planning` covers setup and early context gathering before substantive execution starts
+- `build` begins when opencode starts real tool/file/command activity
+- `verify` begins when the run emits verification signals such as tests, lint, or explicit verification output
+- `fix` is entered when work resumes after a failed verification pass
 
 ### Configuration
 
@@ -91,6 +100,17 @@ Create a `.ralph-opencode.json` file in your project root:
       "enabled": true,
       "totalMinutes": 10
     }
+  },
+  "verification": {
+    "testCommand": "npm test",
+    "maxAttempts": 3
+  },
+  "opencode": {
+    "enabled": true,
+    "binaryPath": "/Users/you/.opencode/bin/opencode",
+    "agent": "codex",
+    "model": "openai/gpt-5",
+    "variant": "high"
   }
 }
 ```
@@ -128,7 +148,7 @@ This CLI implements a lightweight **harness engineering** runtime:
 1. **Context Engineering** - `LocalContextMiddleware` discovers environment
 2. **Middleware Pipeline** - Cross-cutting checks and trace capture wrap task execution
 3. **Trace Analysis** - SQLite storage persists sessions and recent events
-4. **Bridge Adapters** - External process wrappers isolate `ralph-task` and opencode integration
+4. **Bridge Adapters** - External process wrappers isolate opencode integration and compatibility helpers
 5. **Adaptive UI** - Ink renders live session state and logs
 
 ## Project Structure
@@ -151,7 +171,15 @@ src/
 - ✅ SQLite-backed session storage
 - ✅ Ink run view with live logs/progress
 - ✅ Trace analysis for stored sessions
-- ✅ Ralph-task and opencode bridge adapters
+- ✅ Opencode-backed `run` execution with structured event parsing
+
+For `run`, the CLI looks for `opencode` in this order:
+- an explicit internal path when provided by the runtime
+- `./opencode`
+- `./node_modules/.bin/opencode`
+- `~/.opencode/bin/opencode`
+- `/usr/local/bin/opencode`
+- `opencode` on `PATH`
 
 See [PROGRESS.md](./PROGRESS.md) for detailed implementation notes.
 
@@ -160,6 +188,7 @@ See [PROGRESS.md](./PROGRESS.md) for detailed implementation notes.
 - `resume` is intentionally not implemented yet
 - The Kimi provider remains a mock
 - Production packaging still needs end-to-end verification
+- There is no fallback local execution mode when `opencode` is missing
 
 ## License
 

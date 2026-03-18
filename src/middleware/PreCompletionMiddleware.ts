@@ -65,16 +65,33 @@ export class PreCompletionMiddleware extends BaseMiddleware {
     
     if (!status) return;
 
-    switch (payload.to) {
+    switch (payload.from) {
       case 'planning':
         status.planningDone = true;
         break;
       case 'build':
+      case 'fix':
         status.buildDone = true;
         break;
       case 'verify':
         status.verifyDone = true;
         status.lastVerificationTime = Date.now();
+        break;
+    }
+
+    switch (payload.to) {
+      case 'build':
+      case 'fix':
+        status.buildDone = true;
+        break;
+      case 'verify':
+        status.verifyDone = true;
+        status.lastVerificationTime = Date.now();
+        break;
+      case 'complete':
+        status.planningDone = true;
+        status.buildDone = true;
+        status.verifyDone = status.verifyDone || !!payload.context.data.get('testsRun');
         break;
     }
   }
@@ -84,6 +101,28 @@ export class PreCompletionMiddleware extends BaseMiddleware {
     const status = this.verificationStatus.get(sessionId);
     
     if (!status) return;
+
+    const testsRun = payload.context.data.get('testsRun');
+    if (typeof testsRun === 'boolean') {
+      status.testsRun = status.testsRun || testsRun;
+    }
+
+    const lastVerificationTime = payload.context.data.get('lastVerificationTime');
+    if (typeof lastVerificationTime === 'number') {
+      status.lastVerificationTime = lastVerificationTime;
+    }
+
+    if (payload.context.phase !== 'planning') {
+      status.planningDone = true;
+    }
+
+    if (['build', 'fix', 'verify', 'complete'].includes(payload.context.phase)) {
+      status.buildDone = true;
+    }
+
+    if (['verify', 'complete'].includes(payload.context.phase) && status.testsRun) {
+      status.verifyDone = true;
+    }
 
     // Check if verification was completed
     if (!this.isVerificationComplete(status)) {

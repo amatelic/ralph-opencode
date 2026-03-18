@@ -89,6 +89,12 @@ export interface OpencodeConfig {
   annotations: boolean;
   /** Opencode binary path (optional) */
   binaryPath?: string;
+  /** Optional agent name */
+  agent?: string;
+  /** Optional model identifier */
+  model?: string;
+  /** Optional model variant/reasoning effort */
+  variant?: string;
 }
 
 /**

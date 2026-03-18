@@ -12,9 +12,11 @@ import type { AppViewModel, TaskRunResult, TaskRunnerLike, TaskRunnerOptions } f
 class FakeRunner extends EventEmitter implements TaskRunnerLike {
   private result?: TaskRunResult;
   private readonly state: AppViewModel;
+  private readonly nextResult: TaskRunResult;
 
-  constructor() {
+  constructor(nextResult: TaskRunResult = { success: true, exitCode: 0 }) {
     super();
+    this.nextResult = nextResult;
     this.state = {
       task: 'fake',
       interactive: false,
@@ -36,10 +38,7 @@ class FakeRunner extends EventEmitter implements TaskRunnerLike {
   }
 
   async start(): Promise<TaskRunResult> {
-    this.result = {
-      success: true,
-      exitCode: 0,
-    };
+    this.result = this.nextResult;
     this.emit('done', this.result);
     return this.result;
   }
@@ -136,5 +135,28 @@ describe('cli', () => {
 
     expect(exitCode).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"session-1"'));
+  });
+
+  it('prints the final task error after the run view exits', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const exitCode = await cli(
+      ['node', 'ralph-opencode', 'run', 'Build a globe'],
+      {
+        createTaskRunner: () => new FakeRunner({
+          success: false,
+          exitCode: 1,
+          error: 'Required dependency "opencode" was not found.',
+          failureReason: 'missing_binary',
+          executor: 'opencode',
+        }),
+        renderRunApp: async (runner) => {
+          await runner.start();
+        },
+      }
+    );
+
+    expect(exitCode).toBe(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Required dependency'));
   });
 });

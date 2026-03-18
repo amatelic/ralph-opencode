@@ -73,4 +73,18 @@ describe('RalphTaskWrapper', () => {
 
     expect(RalphTaskWrapper.isAvailable(scriptPath)).toBe(true);
   });
+
+  it('returns a structured missing-binary failure without throwing', async () => {
+    const wrapper = new RalphTaskWrapper({
+      binaryPath: join(tempDir, 'does-not-exist', 'ralph-task'),
+      task: 'ship-it',
+    });
+
+    const result = await wrapper.execute();
+
+    expect(result.success).toBe(false);
+    expect(result.exitCode).toBe(1);
+    expect(result.failureReason).toBe('missing_binary');
+    expect(result.error).toContain('Required dependency');
+  });
 });

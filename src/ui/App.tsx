@@ -21,6 +21,8 @@ export function App({ view }: AppProps): React.ReactElement {
           Task: <Text bold>{view.task}</Text>
         </Text>
         <Text dimColor>Session: {view.sessionId}</Text>
+        {view.executor && <Text dimColor>Executor: {view.executor}</Text>}
+        {view.executorSessionId && <Text dimColor>Backend session: {view.executorSessionId}</Text>}
         {view.configPath && <Text dimColor>Config: {view.configPath}</Text>}
         <StatusIndicator status={view.status} text={`Phase: ${view.phase}`} />
         <Box marginTop={1}>

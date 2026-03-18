@@ -19,6 +19,23 @@ interface CliDependencies {
   renderRunApp?: (runner: TaskRunnerLike) => Promise<void>;
 }
 
+async function runTaskCommand(
+  runner: TaskRunnerLike,
+  renderRunApp: (runner: TaskRunnerLike) => Promise<void>
+): Promise<number> {
+  await renderRunApp(runner);
+  const result = runner.getResult();
+  if (!result) {
+    return 1;
+  }
+
+  if (!result.success && result.error) {
+    console.error(result.error);
+  }
+
+  return result.exitCode;
+}
+
 function getGlobalCliOptions(argv: string[]): { configPath?: string; verbose: boolean } {
   const args = argv.slice(2);
   let configPath: string | undefined;
@@ -87,8 +104,7 @@ export async function cli(
         configPath: globalOptions.configPath,
       });
 
-      await renderRunApp(runner);
-      exitCode = runner.getResult()?.exitCode ?? 1;
+      exitCode = await runTaskCommand(runner, renderRunApp);
     });
 
   // Resume command - resume from previous run
@@ -207,8 +223,7 @@ export async function cli(
         config,
         configPath: globalOptions.configPath,
       });
-      await renderRunApp(runner);
-      exitCode = runner.getResult()?.exitCode ?? 1;
+      exitCode = await runTaskCommand(runner, renderRunApp);
     });
 
   await program.parseAsync(argv);

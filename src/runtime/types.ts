@@ -1,4 +1,9 @@
 import type { Config } from '../config/types.js';
+import type {
+  OpencodeFailureReason,
+  OpencodeRunOptions,
+  OpencodeRunWrapperLike,
+} from '../bridge/OpencodeRunWrapper.js';
 
 export type RunStatus = 'pending' | 'running' | 'success' | 'error';
 
@@ -7,6 +12,8 @@ export interface AppViewModel {
   interactive: boolean;
   verbose: boolean;
   sessionId: string;
+  executor?: 'opencode';
+  executorSessionId?: string;
   phase: string;
   status: RunStatus;
   progress: number;
@@ -19,6 +26,9 @@ export interface TaskRunResult {
   success: boolean;
   exitCode: number;
   error?: string;
+  failureReason?: OpencodeFailureReason;
+  executor?: 'opencode';
+  executorSessionId?: string;
 }
 
 export interface TaskRunnerOptions {
@@ -29,6 +39,7 @@ export interface TaskRunnerOptions {
   reasoning?: string;
   config: Config;
   configPath?: string;
+  createExecutor?: (options: OpencodeRunOptions) => OpencodeRunWrapperLike;
 }
 
 export interface TaskRunnerLike {
