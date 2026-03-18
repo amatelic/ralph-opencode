@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3';
+import { mkdirSync } from 'fs';
+import { dirname } from 'path';
 
 /**
  * Database schema version
@@ -58,6 +60,10 @@ const MIGRATIONS: Record<number, string> = {
  * Initialize database with schema
  */
 export function initializeDatabase(dbPath: string): Database.Database {
+  if (dbPath !== ':memory:') {
+    mkdirSync(dirname(dbPath), { recursive: true });
+  }
+
   const db = new Database(dbPath);
   
   // Enable WAL mode for better concurrency

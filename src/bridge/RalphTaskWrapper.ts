@@ -1,6 +1,7 @@
-import { spawn, ChildProcess } from 'child_process';
+import { spawn, spawnSync, ChildProcess } from 'child_process';
 import { EventEmitter } from 'events';
 import { join } from 'path';
+import { existsSync } from 'fs';
 
 /**
  * Ralph task options
@@ -8,6 +9,8 @@ import { join } from 'path';
 export interface RalphTaskOptions {
   /** Task description */
   task: string;
+  /** Explicit binary or script path */
+  binaryPath?: string;
   /** Enable interactive mode */
   interactive?: boolean;
   /** Maximum validation attempts */
@@ -59,6 +62,12 @@ export interface RalphTaskResult {
   outputDir?: string;
   success: boolean;
   error?: string;
+  command?: string;
+}
+
+interface ResolvedCommand {
+  command: string;
+  prefixArgs: string[];
 }
 
 /**
@@ -78,35 +87,14 @@ export class RalphTaskWrapper extends EventEmitter {
    * Execute the ralph task
    */
   async execute(): Promise<RalphTaskResult> {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const args = this.buildArguments();
-      
-      // Find ralph-task.js path
-      // Try common locations
-      const possiblePaths = [
-        join(process.cwd(), 'ralph-task.js'),
-        join(process.cwd(), 'node_modules', '.bin', 'ralph-task'),
-        '/usr/local/bin/ralph-task',
-        'ralph-task',
-      ];
+      const resolved = RalphTaskWrapper.resolveCommand(this.options.binaryPath);
+      const commandArgs = [...resolved.prefixArgs, ...args];
 
-      let ralphPath = 'ralph-task';
-      for (const path of possiblePaths) {
-        try {
-          // Simple check if file exists
-          const { existsSync } = require('fs');
-          if (existsSync(path)) {
-            ralphPath = path;
-            break;
-          }
-        } catch {
-          // Continue to next path
-        }
-      }
+      console.log(`🚀 Executing: ${resolved.command} ${commandArgs.join(' ')}`);
 
-      console.log(`🚀 Executing: ${ralphPath} ${args.join(' ')}`);
-
-      this.process = spawn('node', [ralphPath, ...args], {
+      this.process = spawn(resolved.command, commandArgs, {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: process.env,
       });
@@ -137,6 +125,8 @@ export class RalphTaskWrapper extends EventEmitter {
           exitCode: code ?? -1,
           success: code === 0,
           outputDir: this.options.outputDir,
+          error: code === 0 ? undefined : `ralph-task exited with code ${code ?? -1}`,
+          command: resolved.command,
         };
 
         this.emit('complete', result.exitCode);
@@ -146,7 +136,13 @@ export class RalphTaskWrapper extends EventEmitter {
       // Handle errors
       this.process.on('error', (error) => {
         this.emit('error', error);
-        reject(error);
+        resolve({
+          exitCode: 1,
+          success: false,
+          outputDir: this.options.outputDir,
+          error: error.message,
+          command: resolved.command,
+        });
       });
     });
   }
@@ -155,7 +151,7 @@ export class RalphTaskWrapper extends EventEmitter {
    * Build command line arguments
    */
   private buildArguments(): string[] {
-    const args: string[] = [`"${this.options.task}"`];
+    const args: string[] = [this.options.task];
 
     if (this.options.interactive) {
       args.push('--interactive');
@@ -257,19 +253,60 @@ export class RalphTaskWrapper extends EventEmitter {
   getOutput(): string[] {
     return [...this.outputBuffer];
   }
+
+  static resolveCommand(binaryPath?: string): ResolvedCommand {
+    const explicitPath = binaryPath?.trim();
+    const possiblePaths = explicitPath
+      ? [explicitPath]
+      : [
+          join(process.cwd(), 'ralph-task.js'),
+          join(process.cwd(), 'node_modules', '.bin', 'ralph-task'),
+          '/usr/local/bin/ralph-task',
+          'ralph-task',
+        ];
+
+    for (const candidate of possiblePaths) {
+      if (existsSync(candidate)) {
+        if (candidate.endsWith('.js') || candidate.endsWith('.mjs') || candidate.endsWith('.cjs')) {
+          return {
+            command: process.execPath,
+            prefixArgs: [candidate],
+          };
+        }
+
+        return {
+          command: candidate,
+          prefixArgs: [],
+        };
+      }
+    }
+
+    if (explicitPath) {
+      return {
+        command: explicitPath,
+        prefixArgs: [],
+      };
+    }
+
+    return {
+      command: 'ralph-task',
+      prefixArgs: [],
+    };
+  }
+
+  static isAvailable(binaryPath?: string): boolean {
+    const resolved = this.resolveCommand(binaryPath);
+    const probeArgs = [...resolved.prefixArgs, '--version'];
+    const result = spawnSync(resolved.command, probeArgs, {
+      stdio: 'ignore',
+    });
+    return !result.error && result.status === 0;
+  }
 }
 
 /**
  * Check if ralph-task is available
  */
 export function isRalphTaskAvailable(): boolean {
-  try {
-    const { execSync } = require('child_process');
-    execSync('which ralph-task || which ralph-task.js || ls ralph-task.js 2>/dev/null', {
-      stdio: 'ignore',
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  return RalphTaskWrapper.isAvailable();
 }

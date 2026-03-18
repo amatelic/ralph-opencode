@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TraceStorage } from '../storage/TraceStorage.js';
-import { initializeDatabase } from '../storage/schema.js';
 import type { TraceEvent, SessionMetadata } from '../storage/types.js';
-import Database from 'better-sqlite3';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { unlinkSync } from 'fs';

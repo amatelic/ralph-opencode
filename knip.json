@@ -1,7 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@latest/schema.json",
-  "entry": ["src/index.ts", "src/cli.ts"],
-  "project": ["src/**/*.ts"],
-  "ignore": ["**/*.test.ts", "**/*.spec.ts", "**/__mocks__/**"],
-  "ignoreDependencies": ["@types/*"]
+  "entry": ["src/index.ts"],
+  "project": ["src/**/*.{ts,tsx}"],
+  "ignoreFiles": [
+    "src/models/index.ts",
+    "src/ui/index.ts"
+  ],
+  "ignoreDependencies": ["@types/*", "husky", "lint-staged"],
+  "ignoreIssues": {
+    "src/bridge/OpencodeBridge.ts": ["exports", "types"],
+    "src/bridge/RalphTaskWrapper.ts": ["exports", "types"],
+    "src/middleware/LocalContextMiddleware.ts": ["types"],
+    "src/storage/types.ts": ["types"]
+  },
+  "treatConfigHintsAsErrors": false
 }

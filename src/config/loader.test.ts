@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { loadConfig, saveConfig, initConfig, setConfigValue, getConfigValue } from './loader.js';
+import {
+  loadConfig,
+  saveConfig,
+  initConfig,
+  setConfigValue,
+  resolveConfigPath,
+} from './loader.js';
 import { DEFAULT_CONFIG, type Config } from './types.js';
 import { mkdtempSync, rmSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -7,9 +13,11 @@ import { tmpdir } from 'os';
 
 describe('Config Loader', () => {
   let tempDir: string;
+  let configPath: string;
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'config-test-'));
+    configPath = join(tempDir, '.ralph-opencode.json');
   });
 
   afterEach(() => {
@@ -18,7 +26,7 @@ describe('Config Loader', () => {
 
   describe('loadConfig', () => {
     it('should return default config when no config file exists', () => {
-      const config = loadConfig(tempDir);
+      const config = loadConfig({ cwd: tempDir });
       
       expect(config.model.name).toBe(DEFAULT_CONFIG.model.name);
       expect(config.model.maxTokens).toBe(DEFAULT_CONFIG.model.maxTokens);
@@ -34,9 +42,9 @@ describe('Config Loader', () => {
         },
       };
       
-      saveConfig(userConfig as Config, tempDir);
+      saveConfig(userConfig as Config, { cwd: tempDir });
       
-      const config = loadConfig(tempDir);
+      const config = loadConfig({ cwd: tempDir });
       
       // Custom values should override defaults
       expect(config.model.name).toBe('custom-model');
@@ -58,9 +66,8 @@ describe('Config Loader', () => {
         },
       };
 
-      saveConfig(config, tempDir);
+      saveConfig(config, { cwd: tempDir });
 
-      const configPath = join(tempDir, '.ralph-opencode.json');
       expect(existsSync(configPath)).toBe(true);
 
       const saved = JSON.parse(readFileSync(configPath, 'utf-8'));
@@ -70,9 +77,8 @@ describe('Config Loader', () => {
 
   describe('initConfig', () => {
     it('should create default config file', () => {
-      initConfig(tempDir);
+      initConfig({ cwd: tempDir });
 
-      const configPath = join(tempDir, '.ralph-opencode.json');
       expect(existsSync(configPath)).toBe(true);
 
       const saved = JSON.parse(readFileSync(configPath, 'utf-8'));
@@ -82,14 +88,34 @@ describe('Config Loader', () => {
     it('should not overwrite existing config', () => {
       // Create a custom config first
       const customConfig = { ...DEFAULT_CONFIG, model: { ...DEFAULT_CONFIG.model, name: 'custom' } };
-      saveConfig(customConfig, tempDir);
+      saveConfig(customConfig, { cwd: tempDir });
 
       // Try to init again
-      initConfig(tempDir);
+      initConfig({ cwd: tempDir });
 
       // Should preserve custom config
-      const config = loadConfig(tempDir);
+      const config = loadConfig({ cwd: tempDir });
       expect(config.model.name).toBe('custom');
+    });
+  });
+
+  describe('explicit config paths', () => {
+    it('should save and load configuration from an explicit file path', () => {
+      const explicitPath = join(tempDir, 'configs', 'custom.json');
+      const config = {
+        ...DEFAULT_CONFIG,
+        model: {
+          ...DEFAULT_CONFIG.model,
+          name: 'explicit-model',
+        },
+      };
+
+      saveConfig(config, { configPath: explicitPath });
+      const loaded = loadConfig({ configPath: explicitPath });
+
+      expect(existsSync(explicitPath)).toBe(true);
+      expect(loaded.model.name).toBe('explicit-model');
+      expect(resolveConfigPath({ configPath: explicitPath })).toBe(explicitPath);
     });
   });
 

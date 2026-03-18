@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LoopDetectionMiddleware } from './LoopDetectionMiddleware.js';
-import { AgentContext, HookPayloads } from './types.js';
+import { AgentContext } from './types.js';
 
 describe('LoopDetectionMiddleware', () => {
   let middleware: LoopDetectionMiddleware;

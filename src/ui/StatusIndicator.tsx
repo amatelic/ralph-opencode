@@ -28,7 +28,7 @@ export function StatusIndicator({
       setFrame((prev) => (prev + 1) % spinnerFrames.length);
     }, 100);
 
-    return () => clearInterval(timer);
+    return (): void => clearInterval(timer);
   }, [status]);
 
   const config = statusConfig[status];

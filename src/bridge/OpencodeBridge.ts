@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from 'child_process';
+import { spawn, spawnSync, ChildProcess } from 'child_process';
 import { EventEmitter } from 'events';
 
 /**
@@ -211,12 +211,7 @@ export class OpencodeBridge extends EventEmitter {
    * Check if opencode is available
    */
   static isAvailable(binaryPath = 'opencode'): boolean {
-    try {
-      const { execSync } = require('child_process');
-      execSync(`${binaryPath} --version`, { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
+    const result = spawnSync(binaryPath, ['--version'], { stdio: 'ignore' });
+    return !result.error && result.status === 0;
   }
 }

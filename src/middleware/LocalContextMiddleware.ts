@@ -2,6 +2,7 @@ import { BaseMiddleware } from './base.js';
 import { HookPayloads } from './types.js';
 import { readdirSync, existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
+import { execSync } from 'child_process';
 
 /**
  * Discovered tool information
@@ -279,7 +280,6 @@ export class LocalContextMiddleware extends BaseMiddleware {
    * Execute a command and return output
    */
   private execCommand(command: string): string {
-    const { execSync } = require('child_process');
     return execSync(command, { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'ignore'] });
   }
 }

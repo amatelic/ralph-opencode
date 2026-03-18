@@ -1,5 +1,5 @@
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, resolve, isAbsolute } from 'path';
 import { homedir } from 'os';
 import { Config, DEFAULT_CONFIG } from './types.js';
 
@@ -8,12 +8,59 @@ import { Config, DEFAULT_CONFIG } from './types.js';
  */
 const CONFIG_FILENAME = '.ralph-opencode.json';
 
+export interface ConfigLocationOptions {
+  cwd?: string;
+  configPath?: string;
+}
+
+function normalizeOptions(options: ConfigLocationOptions = {}): Required<Pick<ConfigLocationOptions, 'cwd'>> &
+  Pick<ConfigLocationOptions, 'configPath'> {
+  return {
+    cwd: options.cwd ?? process.cwd(),
+    configPath: options.configPath,
+  };
+}
+
+export function resolveConfigPath(options: ConfigLocationOptions = {}): string {
+  const normalized = normalizeOptions(options);
+  if (!normalized.configPath) {
+    return join(normalized.cwd, CONFIG_FILENAME);
+  }
+
+  return isAbsolute(normalized.configPath)
+    ? normalized.configPath
+    : resolve(normalized.cwd, normalized.configPath);
+}
+
+export function resolveProjectPath(targetPath: string, options: ConfigLocationOptions = {}): string {
+  if (isAbsolute(targetPath)) {
+    return targetPath;
+  }
+
+  const normalized = normalizeOptions(options);
+  const baseDir = normalized.configPath
+    ? dirname(resolveConfigPath(normalized))
+    : normalized.cwd;
+
+  return resolve(baseDir, targetPath);
+}
+
 /**
  * Load configuration from file or return defaults
  */
-export function loadConfig(cwd: string = process.cwd()): Config {
+export function loadConfig(options: ConfigLocationOptions = {}): Config {
+  const normalized = normalizeOptions(options);
+
+  if (normalized.configPath) {
+    const explicitPath = resolveConfigPath(normalized);
+    if (existsSync(explicitPath)) {
+      return mergeConfig(DEFAULT_CONFIG, parseConfigFile(explicitPath));
+    }
+    return mergeConfig(DEFAULT_CONFIG, {});
+  }
+
   // Try to load from current directory
-  const localPath = join(cwd, CONFIG_FILENAME);
+  const localPath = join(normalized.cwd, CONFIG_FILENAME);
   if (existsSync(localPath)) {
     return mergeConfig(DEFAULT_CONFIG, parseConfigFile(localPath));
   }
@@ -69,8 +116,8 @@ function mergeConfig(defaults: Config, user: Partial<Config>): Config {
 /**
  * Save configuration to file
  */
-export function saveConfig(config: Config, cwd: string = process.cwd()): void {
-  const configPath = join(cwd, CONFIG_FILENAME);
+export function saveConfig(config: Config, options: ConfigLocationOptions = {}): void {
+  const configPath = resolveConfigPath(options);
   const configDir = dirname(configPath);
   
   // Ensure directory exists
@@ -84,15 +131,15 @@ export function saveConfig(config: Config, cwd: string = process.cwd()): void {
 /**
  * Initialize default configuration file
  */
-export function initConfig(cwd: string = process.cwd()): void {
-  const configPath = join(cwd, CONFIG_FILENAME);
+export function initConfig(options: ConfigLocationOptions = {}): void {
+  const configPath = resolveConfigPath(options);
   
   if (existsSync(configPath)) {
     console.log(`Configuration file already exists at ${configPath}`);
     return;
   }
   
-  saveConfig(DEFAULT_CONFIG, cwd);
+  saveConfig(DEFAULT_CONFIG, options);
   console.log(`Created configuration file at ${configPath}`);
 }
 

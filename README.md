@@ -4,15 +4,14 @@ Ralph-Loop + Opencode Integration CLI with harness engineering principles.
 
 ## Features
 
-- 🤖 **Kimi Model Integration** - Uses opencode's default Kimi model with streaming support
-- 🔄 **Self-Verification Loop** - Build → Test → Verify → Fix cycle (middleware ready)
-- 🎯 **Loop Detection** - Prevents "doom loops" with smart heuristics (architecture ready)
+- 🤖 **Task Execution Harness** - Runs `ralph-task` through a middleware-driven CLI session
+- 🔄 **Execution Middleware** - Local context, loop detection, time budget, pre-completion, and trace capture hooks
 - 📊 **SQLite Trace Storage** - Local trace analysis and debugging with full persistence
-- 🖥️ **Ink-based UI** - Rich interactive CLI interface with progress bars and logs
-- 🌉 **Bi-directional Opencode** - Two-way communication with opencode for annotations
-- 🔧 **Local Context Discovery** - Automatic environment detection (tools, directories, files)
+- 🖥️ **Ink-based UI** - Real-time task status, progress, and log streaming
+- 🌉 **Bridge Adapters** - Ralph-task and opencode wrappers with ESM-safe process handling
+- 🔧 **Local Context Discovery** - Automatic environment detection for middleware context
 - ⚙️ **Configuration System** - JSON-based config with CLI management commands
-- 📦 **Dual Distribution** - Available via npm and standalone binaries
+- 📈 **Trace Analysis Command** - Inspect recent sessions or drill into one stored run
 
 ## Installation
 
@@ -50,18 +49,21 @@ ralph-opencode --help
 # Run a task
 ralph-opencode run "Your task description"
 
-# Resume from previous run
-ralph-opencode resume ./outputs/2026-03-14-task --from 3
-
 # Analyze execution traces
 ralph-opencode analyze --runs 5
+ralph-opencode analyze --session <session-id>
 
 # Configuration management
 ralph-opencode config init                    # Create config file
 ralph-opencode config get model.name          # Get config value
 ralph-opencode config set model.maxTokens 50000  # Set config value
 ralph-opencode config list                    # List all config
+
+# Use a custom config file
+ralph-opencode --config ./configs/ralph.json run "Ship the fix"
 ```
+
+`resume` remains a placeholder command in this MVP and exits with a clear non-zero error until replay support is implemented.
 
 ### Configuration
 
@@ -121,52 +123,43 @@ npm run build:binary
 
 ## Architecture
 
-This CLI implements **harness engineering** principles to improve AI agent performance:
+This CLI implements a lightweight **harness engineering** runtime:
 
 1. **Context Engineering** - `LocalContextMiddleware` discovers environment
-2. **Middleware Pipeline** - Pluggable architecture for cross-cutting concerns
-3. **Trace Analysis** - SQLite storage for execution debugging
-4. **Bi-directional Integration** - Communication with ralph-task and opencode
-5. **Adaptive UI** - Ink-based interface for real-time feedback
+2. **Middleware Pipeline** - Cross-cutting checks and trace capture wrap task execution
+3. **Trace Analysis** - SQLite storage persists sessions and recent events
+4. **Bridge Adapters** - External process wrappers isolate `ralph-task` and opencode integration
+5. **Adaptive UI** - Ink renders live session state and logs
 
 ## Project Structure
 
 ```
 src/
 ├── bridge/         # External tool integrations
-├── commands/       # CLI command implementations
 ├── config/         # Configuration management
 ├── middleware/     # Harness middleware system
 ├── models/         # AI model providers
+├── runtime/        # Task orchestration and state
 ├── storage/        # SQLite trace storage
-├── ui/            # Ink UI components
-└── utils/         # Utility functions
+└── ui/             # Ink UI components
 ```
 
-## Phase 1 Complete ✓
+## Current MVP
 
-- ✅ TypeScript + tooling setup
-- ✅ Ink UI framework
-- ✅ SQLite storage
-- ✅ Configuration system
-- ✅ Middleware pipeline
-- ✅ Local context discovery
-- ✅ Kimi model integration
-- ✅ Ralph-task wrapper
-- ✅ Opencode bridge
-- ✅ UI components
+- ✅ Typed CLI and config management
+- ✅ Middleware pipeline with trace capture
+- ✅ SQLite-backed session storage
+- ✅ Ink run view with live logs/progress
+- ✅ Trace analysis for stored sessions
+- ✅ Ralph-task and opencode bridge adapters
 
 See [PROGRESS.md](./PROGRESS.md) for detailed implementation notes.
 
-## Phase 2 Roadmap
+## Known Gaps
 
-- [ ] PreCompletionMiddleware (verification reminder)
-- [ ] LoopDetectionMiddleware (doom loop prevention)
-- [ ] TimeBudgetMiddleware (time warnings)
-- [ ] TraceCaptureMiddleware (execution logging)
-- [ ] Full test coverage
-- [ ] Documentation site
-- [ ] Production binaries
+- `resume` is intentionally not implemented yet
+- The Kimi provider remains a mock
+- Production packaging still needs end-to-end verification
 
 ## License
 
