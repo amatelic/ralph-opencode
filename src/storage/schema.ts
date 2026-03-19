@@ -5,7 +5,7 @@ import { dirname } from 'path';
 /**
  * Database schema version
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /**
  * SQL statements for creating tables
@@ -41,6 +41,34 @@ CREATE INDEX IF NOT EXISTS idx_trace_events_session ON trace_events(session_id);
 CREATE INDEX IF NOT EXISTS idx_trace_events_type ON trace_events(type);
 CREATE INDEX IF NOT EXISTS idx_trace_events_timestamp ON trace_events(timestamp);
 
+-- Session runtime table for resumable session state
+CREATE TABLE IF NOT EXISTS session_runtime (
+  session_id TEXT PRIMARY KEY,
+  backend_session_id TEXT,
+  task TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  current_subtask TEXT NOT NULL,
+  verification_label TEXT,
+  verification_state TEXT NOT NULL,
+  verification_detail TEXT,
+  active_project_dir TEXT,
+  workspace_violation TEXT,
+  status TEXT NOT NULL,
+  next_action TEXT,
+  error TEXT,
+  failure_reason TEXT,
+  resumable INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER,
+  FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_runtime_backend_session
+  ON session_runtime(backend_session_id);
+CREATE INDEX IF NOT EXISTS idx_session_runtime_resumable_updated
+  ON session_runtime(resumable, updated_at DESC);
+
 -- Schema version tracking
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER PRIMARY KEY,
@@ -52,8 +80,34 @@ CREATE TABLE IF NOT EXISTS schema_version (
  * Migration scripts for schema updates
  */
 const MIGRATIONS: Record<number, string> = {
-  // Add future migrations here
-  // 2: `ALTER TABLE ...`,
+  2: `
+    CREATE TABLE IF NOT EXISTS session_runtime (
+      session_id TEXT PRIMARY KEY,
+      backend_session_id TEXT,
+      task TEXT NOT NULL,
+      phase TEXT NOT NULL,
+      current_subtask TEXT NOT NULL,
+      verification_label TEXT,
+      verification_state TEXT NOT NULL,
+      verification_detail TEXT,
+      active_project_dir TEXT,
+      workspace_violation TEXT,
+      status TEXT NOT NULL,
+      next_action TEXT,
+      error TEXT,
+      failure_reason TEXT,
+      resumable INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      completed_at INTEGER,
+      FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_session_runtime_backend_session
+      ON session_runtime(backend_session_id);
+    CREATE INDEX IF NOT EXISTS idx_session_runtime_resumable_updated
+      ON session_runtime(resumable, updated_at DESC);
+  `,
 };
 
 /**

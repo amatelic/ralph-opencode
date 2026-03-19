@@ -44,7 +44,7 @@ export function LogViewer({
   const visibleLogs = logs.slice(scrollOffset, scrollOffset + maxLines);
 
   return (
-    <Box flexDirection="column" borderStyle="single" padding={1}>
+    <Box flexDirection="column">
       <Box marginBottom={1}>
         <Text dimColor>
           Logs ({logs.length} total) {isFollowing ? '[Following]' : `[Scroll: ${scrollOffset}]`}

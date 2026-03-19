@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Text } from 'ink';
 
 interface StatusIndicatorProps {
-  status: 'pending' | 'running' | 'success' | 'error' | 'warning';
+  status: 'pending' | 'running' | 'success' | 'error' | 'warning' | 'stopped';
   text?: string;
 }
 
@@ -12,6 +12,7 @@ const statusConfig = {
   success: { icon: '✓', color: 'green' },
   error: { icon: '✗', color: 'red' },
   warning: { icon: '⚠', color: 'yellow' },
+  stopped: { icon: '■', color: 'yellow' },
 };
 
 export function StatusIndicator({

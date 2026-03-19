@@ -186,6 +186,40 @@ describe('TraceStorage', () => {
     });
   });
 
+  describe('Session Runtime', () => {
+    it('stores and resolves resumable runtime snapshots by Ralph and backend session IDs', () => {
+      storage.createSession({
+        id: sessionId,
+        task: 'Resume me',
+        startTime: Date.now(),
+        status: 'running',
+        model: 'test',
+      });
+
+      storage.upsertSessionRuntime({
+        sessionId,
+        backendSessionId: 'ses_runtime',
+        task: 'Resume me',
+        phase: 'fix',
+        currentSubtask: 'Repair failing test',
+        verificationLabel: 'npm test',
+        verificationState: 'failed',
+        verificationDetail: 'npm test failed',
+        activeProjectDir: 'globe-app',
+        status: 'failed',
+        nextAction: 'Continue session',
+        resumable: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+
+      expect(storage.getSessionRuntime(sessionId)?.backendSessionId).toBe('ses_runtime');
+      expect(storage.getSessionRuntimeByBackendSessionId('ses_runtime')?.sessionId).toBe(sessionId);
+      expect(storage.resolveSessionRuntime('ses_runtime')?.activeProjectDir).toBe('globe-app');
+      expect(storage.getLatestResumableSession()?.sessionId).toBe(sessionId);
+    });
+  });
+
   describe('Multiple Sessions', () => {
     it('should handle multiple sessions independently', () => {
       const session1 = 'session-1';

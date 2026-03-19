@@ -89,3 +89,38 @@ export interface SessionMetadata {
   totalTokens?: number;
   totalCost?: number;
 }
+
+export type SessionRuntimeState =
+  | 'running'
+  | 'stopped'
+  | 'failed'
+  | 'completed';
+
+export type SessionVerificationState =
+  | 'idle'
+  | 'pending'
+  | 'running'
+  | 'passed'
+  | 'failed'
+  | 'skipped';
+
+export interface SessionRuntimeSnapshot {
+  sessionId: string;
+  backendSessionId?: string;
+  task: string;
+  phase: string;
+  currentSubtask: string;
+  verificationLabel?: string;
+  verificationState: SessionVerificationState;
+  verificationDetail?: string;
+  activeProjectDir?: string;
+  workspaceViolation?: string;
+  status: SessionRuntimeState;
+  nextAction?: string;
+  error?: string;
+  failureReason?: string;
+  resumable: boolean;
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
+}

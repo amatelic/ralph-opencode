@@ -8,7 +8,8 @@ export type OpencodeFailureReason =
   | 'missing_binary'
   | 'spawn_failed'
   | 'process_exit'
-  | 'parse_failed';
+  | 'parse_failed'
+  | 'workspace_boundary_violation';
 
 export interface OpencodeJsonEvent {
   type: string;
@@ -24,6 +25,8 @@ export interface OpencodeRunOptions {
   agent?: string;
   model?: string;
   variant?: string;
+  sessionId?: string;
+  fork?: boolean;
 }
 
 export interface OpencodeRunResult {
@@ -200,6 +203,14 @@ export class OpencodeRunWrapper extends EventEmitter implements OpencodeRunWrapp
   private buildArguments(): string[] {
     const args = ['run', '--format', 'json', '--dir', this.options.cwd ?? process.cwd()];
 
+    if (this.options.sessionId) {
+      args.push('--session', this.options.sessionId);
+    }
+
+    if (this.options.fork) {
+      args.push('--fork');
+    }
+
     if (this.options.agent) {
       args.push('--agent', this.options.agent);
     }
@@ -212,7 +223,9 @@ export class OpencodeRunWrapper extends EventEmitter implements OpencodeRunWrapp
       args.push('--variant', this.options.variant);
     }
 
-    args.push(this.options.task);
+    if (this.options.task.trim()) {
+      args.push(this.options.task);
+    }
     return args;
   }
 

@@ -117,6 +117,40 @@ describe('OpencodeRunWrapper', () => {
     expect(result.failureReason).toBe('process_exit');
   });
 
+  it('passes session continuation and fork flags through to opencode', async () => {
+    const scriptPath = join(tempDir, 'argv-opencode.js');
+    writeFileSync(
+      scriptPath,
+      `
+        if (process.argv.includes('--version')) {
+          process.exit(0);
+        }
+        console.log(process.argv.slice(2).join(' '));
+      `,
+      'utf-8'
+    );
+
+    const wrapper = new OpencodeRunWrapper({
+      binaryPath: scriptPath,
+      task: 'Continue the task',
+      cwd: tempDir,
+      sessionId: 'ses_continue',
+      fork: true,
+    });
+    const stdout: string[] = [];
+
+    wrapper.on('stdout', (line) => {
+      stdout.push(line);
+    });
+
+    const result = await wrapper.execute();
+
+    expect(result.success).toBe(true);
+    expect(stdout.join('\n')).toContain('--session ses_continue');
+    expect(stdout.join('\n')).toContain('--fork');
+    expect(stdout.join('\n')).toContain('Continue the task');
+  });
+
   it('treats opencode error events as failed runs even when the process exits zero', async () => {
     const scriptPath = join(tempDir, 'error-opencode.js');
     writeFileSync(

@@ -1,5 +1,10 @@
 import Database from 'better-sqlite3';
-import { TraceEvent, SessionMetadata, TraceEventType } from './types.js';
+import {
+  TraceEvent,
+  SessionMetadata,
+  SessionRuntimeSnapshot,
+  TraceEventType,
+} from './types.js';
 import { initializeDatabase } from './schema.js';
 
 /**
@@ -10,6 +15,7 @@ export class TraceStorage {
   private insertEventStmt: Database.Statement;
   private insertSessionStmt: Database.Statement;
   private updateSessionStmt: Database.Statement;
+  private upsertSessionRuntimeStmt: Database.Statement;
 
   constructor(dbPath: string) {
     this.db = initializeDatabase(dbPath);
@@ -21,7 +27,7 @@ export class TraceStorage {
     `);
     
     this.insertSessionStmt = this.db.prepare(`
-      INSERT INTO sessions (id, task, start_time, status, model)
+      INSERT OR IGNORE INTO sessions (id, task, start_time, status, model)
       VALUES (?, ?, ?, ?, ?)
     `);
     
@@ -29,6 +35,47 @@ export class TraceStorage {
       UPDATE sessions 
       SET end_time = ?, status = ?, total_tokens = ?, total_cost = ?
       WHERE id = ?
+    `);
+
+    this.upsertSessionRuntimeStmt = this.db.prepare(`
+      INSERT INTO session_runtime (
+        session_id,
+        backend_session_id,
+        task,
+        phase,
+        current_subtask,
+        verification_label,
+        verification_state,
+        verification_detail,
+        active_project_dir,
+        workspace_violation,
+        status,
+        next_action,
+        error,
+        failure_reason,
+        resumable,
+        created_at,
+        updated_at,
+        completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(session_id) DO UPDATE SET
+        backend_session_id = excluded.backend_session_id,
+        task = excluded.task,
+        phase = excluded.phase,
+        current_subtask = excluded.current_subtask,
+        verification_label = excluded.verification_label,
+        verification_state = excluded.verification_state,
+        verification_detail = excluded.verification_detail,
+        active_project_dir = excluded.active_project_dir,
+        workspace_violation = excluded.workspace_violation,
+        status = excluded.status,
+        next_action = excluded.next_action,
+        error = excluded.error,
+        failure_reason = excluded.failure_reason,
+        resumable = excluded.resumable,
+        created_at = MIN(session_runtime.created_at, excluded.created_at),
+        updated_at = excluded.updated_at,
+        completed_at = excluded.completed_at
     `);
   }
 
@@ -211,10 +258,120 @@ export class TraceStorage {
     };
   }
 
+  upsertSessionRuntime(snapshot: SessionRuntimeSnapshot): void {
+    this.upsertSessionRuntimeStmt.run(
+      snapshot.sessionId,
+      snapshot.backendSessionId ?? null,
+      snapshot.task,
+      snapshot.phase,
+      snapshot.currentSubtask,
+      snapshot.verificationLabel ?? null,
+      snapshot.verificationState,
+      snapshot.verificationDetail ?? null,
+      snapshot.activeProjectDir ?? null,
+      snapshot.workspaceViolation ?? null,
+      snapshot.status,
+      snapshot.nextAction ?? null,
+      snapshot.error ?? null,
+      snapshot.failureReason ?? null,
+      snapshot.resumable ? 1 : 0,
+      snapshot.createdAt,
+      snapshot.updatedAt,
+      snapshot.completedAt ?? null
+    );
+  }
+
+  getSessionRuntime(sessionId: string): SessionRuntimeSnapshot | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM session_runtime WHERE session_id = ?')
+      .get(sessionId) as SessionRuntimeRow | undefined;
+
+    return row ? this.mapRuntimeRow(row) : undefined;
+  }
+
+  getSessionRuntimeByBackendSessionId(
+    backendSessionId: string
+  ): SessionRuntimeSnapshot | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM session_runtime WHERE backend_session_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .get(backendSessionId) as SessionRuntimeRow | undefined;
+
+    return row ? this.mapRuntimeRow(row) : undefined;
+  }
+
+  getLatestResumableSession(): SessionRuntimeSnapshot | undefined {
+    const row = this.db
+      .prepare(`
+        SELECT *
+        FROM session_runtime
+        WHERE resumable = 1
+        ORDER BY updated_at DESC
+        LIMIT 1
+      `)
+      .get() as SessionRuntimeRow | undefined;
+
+    return row ? this.mapRuntimeRow(row) : undefined;
+  }
+
+  resolveSessionRuntime(identifier?: string): SessionRuntimeSnapshot | undefined {
+    if (!identifier) {
+      return this.getLatestResumableSession();
+    }
+
+    return (
+      this.getSessionRuntime(identifier) ??
+      this.getSessionRuntimeByBackendSessionId(identifier)
+    );
+  }
+
   /**
    * Close database connection
    */
   close(): void {
     this.db.close();
   }
+
+  private mapRuntimeRow(row: SessionRuntimeRow): SessionRuntimeSnapshot {
+    return {
+      sessionId: row.session_id,
+      backendSessionId: row.backend_session_id ?? undefined,
+      task: row.task,
+      phase: row.phase,
+      currentSubtask: row.current_subtask,
+      verificationLabel: row.verification_label ?? undefined,
+      verificationState: row.verification_state as SessionRuntimeSnapshot['verificationState'],
+      verificationDetail: row.verification_detail ?? undefined,
+      activeProjectDir: row.active_project_dir ?? undefined,
+      workspaceViolation: row.workspace_violation ?? undefined,
+      status: row.status as SessionRuntimeSnapshot['status'],
+      nextAction: row.next_action ?? undefined,
+      error: row.error ?? undefined,
+      failureReason: row.failure_reason ?? undefined,
+      resumable: row.resumable === 1,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      completedAt: row.completed_at ?? undefined,
+    };
+  }
+}
+
+interface SessionRuntimeRow {
+  session_id: string;
+  backend_session_id: string | null;
+  task: string;
+  phase: string;
+  current_subtask: string;
+  verification_label: string | null;
+  verification_state: string;
+  verification_detail: string | null;
+  active_project_dir: string | null;
+  workspace_violation: string | null;
+  status: string;
+  next_action: string | null;
+  error: string | null;
+  failure_reason: string | null;
+  resumable: number;
+  created_at: number;
+  updated_at: number;
+  completed_at: number | null;
 }

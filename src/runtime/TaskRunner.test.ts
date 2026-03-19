@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ class FakeExecutor extends EventEmitter implements OpencodeRunWrapperLike {
   constructor(
     private readonly result: OpencodeRunResult,
     private readonly events: Array<
+      | { type: 'callback'; run: () => void }
       | { type: 'stdout'; value: string }
       | { type: 'stderr'; value: string }
       | { type: 'event'; value: OpencodeJsonEvent }
@@ -25,6 +26,10 @@ class FakeExecutor extends EventEmitter implements OpencodeRunWrapperLike {
 
   async execute(): Promise<OpencodeRunResult> {
     for (const item of this.events) {
+      if (item.type === 'callback') {
+        item.run();
+        continue;
+      }
       this.emit(item.type, item.value);
     }
     return this.result;
@@ -35,13 +40,49 @@ class FakeExecutor extends EventEmitter implements OpencodeRunWrapperLike {
   }
 }
 
+class StoppableExecutor extends EventEmitter implements OpencodeRunWrapperLike {
+  private resolve?: (result: OpencodeRunResult) => void;
+  private stopped = false;
+
+  async execute(): Promise<OpencodeRunResult> {
+    this.emit('event', {
+      type: 'chat.message',
+      sessionID: 'ses_stop',
+      message: 'starting long-running work',
+    } satisfies OpencodeJsonEvent);
+
+    return new Promise((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+
+  kill(): void {
+    this.stopped = true;
+    this.resolve?.({
+      success: false,
+      exitCode: 1,
+      error: 'terminated',
+      failureReason: 'process_exit',
+      executor: 'opencode',
+      sessionId: 'ses_stop',
+    });
+  }
+
+  wasStopped(): boolean {
+    return this.stopped;
+  }
+}
+
 describe('TaskRunner', () => {
   let tempDir: string;
   let configPath: string;
   let config: Config;
+  let originalCwd: string;
 
   beforeEach(() => {
+    originalCwd = process.cwd();
     tempDir = mkdtempSync(join(tmpdir(), 'task-runner-'));
+    process.chdir(tempDir);
     configPath = join(tempDir, 'config.json');
     config = {
       ...DEFAULT_CONFIG,
@@ -66,6 +107,7 @@ describe('TaskRunner', () => {
   });
 
   afterEach(() => {
+    process.chdir(originalCwd);
     rmSync(tempDir, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -96,6 +138,11 @@ describe('TaskRunner', () => {
 
     expect(result.success).toBe(true);
     expect(runner.getState().phase).toBe('complete');
+    expect(runner.getState().currentSubtask).toBe('Running npm test');
+    expect(runner.getState().verificationStatus).toMatchObject({
+      label: 'npm test',
+      state: 'passed',
+    });
     expect(consoleSpy).toHaveBeenCalledWith('✅ Verification checklist complete - allowing exit');
     consoleSpy.mockRestore();
   });
@@ -129,6 +176,204 @@ describe('TaskRunner', () => {
 
     expect(result.success).toBe(false);
     expect(state.phase).toBe('fix');
+    expect(state.currentSubtask).toBe('Applying patch');
+    expect(state.verificationStatus).toMatchObject({
+      label: 'npm test',
+      state: 'failed',
+    });
     expect(state.logs.join('\n')).toContain('npm test failed');
+  });
+
+  it('uses action summaries for non-verification subtasks', async () => {
+    const runner = new TaskRunner({
+      task: 'Build a globe',
+      config,
+      configPath,
+      createExecutor: (): OpencodeRunWrapperLike =>
+        new FakeExecutor(
+          {
+            success: true,
+            exitCode: 0,
+            executor: 'opencode',
+            sessionId: 'ses_edit',
+          },
+          [
+            {
+              type: 'event',
+              value: {
+                type: 'tool.execute.before',
+                sessionID: 'ses_edit',
+                tool: 'write_file',
+                args: { path: 'src/app.ts' },
+              },
+            },
+          ]
+        ),
+    });
+
+    await runner.start();
+
+    expect(runner.getState().currentSubtask).toBe('Editing src/app.ts');
+    expect(runner.getState().verificationStatus).toMatchObject({
+      label: 'Not started',
+      state: 'pending',
+    });
+  });
+
+  it('detects a generated child app and marks it as the active project', async () => {
+    const runner = new TaskRunner({
+      task: 'Build a globe',
+      config,
+      configPath,
+      createExecutor: (): OpencodeRunWrapperLike =>
+        new FakeExecutor(
+          {
+            success: true,
+            exitCode: 0,
+            executor: 'opencode',
+            sessionId: 'ses_project',
+          },
+          [
+            {
+              type: 'callback',
+              run: (): void => {
+                mkdirSync(join(tempDir, 'globe-website'), { recursive: true });
+                writeFileSync(
+                  join(tempDir, 'globe-website', 'package.json'),
+                  JSON.stringify({ name: 'globe-website' }),
+                  'utf-8'
+                );
+              },
+            },
+            {
+              type: 'event',
+              value: {
+                type: 'tool.execute.before',
+                sessionID: 'ses_project',
+                tool: 'shell',
+                args: { command: 'cd globe-website && npm install three' },
+              },
+            },
+          ]
+        ),
+    });
+
+    await runner.start();
+
+    expect(runner.getState().activeProjectDir).toBe('globe-website');
+  });
+
+  it('fails fast when package work still targets the repo root after app generation', async () => {
+    const runner = new TaskRunner({
+      task: 'Build a globe',
+      config,
+      configPath,
+      createExecutor: (): OpencodeRunWrapperLike =>
+        new FakeExecutor(
+          {
+            success: true,
+            exitCode: 0,
+            executor: 'opencode',
+            sessionId: 'ses_root_install',
+          },
+          [
+            {
+              type: 'callback',
+              run: (): void => {
+                mkdirSync(join(tempDir, 'globe-website'), { recursive: true });
+                writeFileSync(
+                  join(tempDir, 'globe-website', 'package.json'),
+                  JSON.stringify({ name: 'globe-website' }),
+                  'utf-8'
+                );
+              },
+            },
+            {
+              type: 'event',
+              value: {
+                type: 'tool.execute.before',
+                sessionID: 'ses_root_install',
+                tool: 'shell',
+                args: { command: 'npm install three' },
+              },
+            },
+          ]
+        ),
+    });
+
+    const result = await runner.start();
+
+    expect(result.success).toBe(false);
+    expect(result.failureReason).toBe('workspace_boundary_violation');
+    expect(result.error).toContain('globe-website');
+    expect(runner.getState().workspaceViolation).toContain('globe-website');
+  });
+
+  it('fails fast when root package metadata is edited after app generation', async () => {
+    const runner = new TaskRunner({
+      task: 'Build a globe',
+      config,
+      configPath,
+      createExecutor: (): OpencodeRunWrapperLike =>
+        new FakeExecutor(
+          {
+            success: true,
+            exitCode: 0,
+            executor: 'opencode',
+            sessionId: 'ses_root_package',
+          },
+          [
+            {
+              type: 'callback',
+              run: (): void => {
+                mkdirSync(join(tempDir, 'globe-website'), { recursive: true });
+                writeFileSync(
+                  join(tempDir, 'globe-website', 'package.json'),
+                  JSON.stringify({ name: 'globe-website' }),
+                  'utf-8'
+                );
+              },
+            },
+            {
+              type: 'event',
+              value: {
+                type: 'tool.execute.before',
+                sessionID: 'ses_root_package',
+                tool: 'write_file',
+                args: { path: 'package.json' },
+              },
+            },
+          ]
+        ),
+    });
+
+    const result = await runner.start();
+
+    expect(result.success).toBe(false);
+    expect(result.failureReason).toBe('workspace_boundary_violation');
+    expect(result.error).toContain('root package metadata');
+  });
+
+  it('marks stopped runs as resumable and preserves the backend session id', async () => {
+    const executor = new StoppableExecutor();
+    const runner = new TaskRunner({
+      task: 'Build a globe',
+      config,
+      configPath,
+      createExecutor: (): OpencodeRunWrapperLike => executor,
+    });
+
+    const running = runner.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    runner.stop();
+    const result = await running;
+    const state = runner.getState();
+
+    expect(executor.wasStopped()).toBe(true);
+    expect(result.stoppedByUser).toBe(true);
+    expect(result.resumable).toBe(true);
+    expect(result.backendSessionId).toBe('ses_stop');
+    expect(state.sessionState).toBe('stopped');
+    expect(state.nextAction).toContain('Continue session');
   });
 });
