@@ -11,8 +11,13 @@ import {
   setConfigValue,
   type ConfigLocationOptions,
 } from './config/index.js';
-import { TaskRunner, type TaskRunnerLike, type TaskRunnerOptions } from './runtime/index.js';
-import { TraceStorage } from './storage/index.js';
+import {
+  TaskRunner,
+  type AppViewModel,
+  type TaskRunnerLike,
+  type TaskRunnerOptions,
+} from './runtime/index.js';
+import { TraceStorage, type SessionRuntimeSnapshot } from './storage/index.js';
 
 interface CliDependencies {
   createTaskRunner?: (options: TaskRunnerOptions) => TaskRunnerLike;
@@ -23,17 +28,26 @@ async function runTaskCommand(
   runner: TaskRunnerLike,
   renderRunApp: (runner: TaskRunnerLike) => Promise<void>
 ): Promise<number> {
-  await renderRunApp(runner);
-  const result = runner.getResult();
-  if (!result) {
-    return 1;
-  }
+  try {
+    await renderRunApp(runner);
+    const result = runner.getResult();
+    if (!result) {
+      return 1;
+    }
 
-  if (!result.success && result.error) {
-    console.error(result.error);
-  }
+    const state = runner.getState();
+    if (!result.success && result.error) {
+      console.error(result.error);
+    }
 
-  return result.exitCode;
+    if (!state.interactive) {
+      printFollowUp(state);
+    }
+
+    return result.exitCode;
+  } finally {
+    runner.dispose();
+  }
 }
 
 function getGlobalCliOptions(argv: string[]): { configPath?: string; verbose: boolean } {
@@ -60,6 +74,24 @@ function getGlobalCliOptions(argv: string[]): { configPath?: string; verbose: bo
 function defaultRenderRunApp(runner: TaskRunnerLike): Promise<void> {
   const { waitUntilExit } = render(<RunApp runner={runner} />);
   return waitUntilExit().then(() => undefined);
+}
+
+function printFollowUp(snapshot: AppViewModel): void {
+  if (!snapshot.nextAction) {
+    return;
+  }
+
+  console.log(`Next action: ${snapshot.nextAction}`);
+  if (snapshot.activeProjectDir) {
+    console.log(`Project command: cd ${snapshot.activeProjectDir}`);
+  }
+}
+
+function resolveResumeTarget(
+  storage: TraceStorage,
+  identifier?: string
+): SessionRuntimeSnapshot | undefined {
+  return storage.resolveSessionRuntime(identifier);
 }
 
 export async function cli(
@@ -111,12 +143,47 @@ export async function cli(
   program
     .command('resume')
     .alias('res')
-    .description('Resume a task from a previous run')
-    .argument('<path>', 'Path to previous output directory')
-    .option('--from <n>', 'Resume from subtask number', parseInt)
-    .action(async (path: string, options: { from?: number }) => {
-      console.error(`Resume is not implemented yet for ${path}${options.from ? ` (from subtask ${options.from})` : ''}.`);
-      exitCode = 1;
+    .description('Resume a task from a previous or interrupted session')
+    .argument('[session]', 'Ralph session ID or backend session ID')
+    .option('-i, --interactive', 'Enable interactive mode')
+    .option('--fork', 'Fork the backend session before continuing')
+    .option('--message <text>', 'Optional instruction to append while resuming')
+    .action(async (session: string | undefined, options: { interactive?: boolean; fork?: boolean; message?: string }) => {
+      const storage = new TraceStorage(resolveProjectPath(config.storage.dbPath, locationOptions));
+
+      try {
+        const resumeSession = resolveResumeTarget(storage, session);
+        if (!resumeSession) {
+          console.error(
+            session
+              ? `No resumable session found for "${session}".`
+              : 'No resumable session found.'
+          );
+          exitCode = 1;
+          return;
+        }
+
+        if (!resumeSession.backendSessionId) {
+          console.error(`Session ${resumeSession.sessionId} cannot be resumed because it has no backend session ID.`);
+          exitCode = 1;
+          return;
+        }
+
+        const runner = createTaskRunner({
+          task: resumeSession.task,
+          interactive: options.interactive,
+          verbose: globalOptions.verbose,
+          config,
+          configPath: globalOptions.configPath,
+          resumeSession,
+          resumeMessage: options.message,
+          forkSession: options.fork,
+        });
+
+        exitCode = await runTaskCommand(runner, renderRunApp);
+      } finally {
+        storage.close();
+      }
     });
 
   // Analyze command - analyze traces
@@ -132,6 +199,7 @@ export async function cli(
       try {
         if (options.session) {
           const session = storage.getSession(options.session);
+          const runtime = storage.getSessionRuntime(options.session);
           if (!session) {
             console.log(`No session found for ${options.session}`);
             exitCode = 1;
@@ -140,6 +208,7 @@ export async function cli(
 
           console.log(JSON.stringify({
             session,
+            runtime,
             stats: storage.getSessionStats(options.session),
             events: storage.getSessionEvents(options.session).slice(-10),
           }, null, 2));
